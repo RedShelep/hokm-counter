@@ -1,0 +1,965 @@
+**Creating app instructions**
+
+I need to respond in English as the user asked for detailed steps on making an app, including authentication. I should provide a structured plan in a single code block, likely using markdown. Since the user requested "all explanation in one code fence," I'll focus on being comprehensive yet concise. I'll cover phases like architecture, authentication flow, image handling, backend endpoints, database schema, mobile screens, state management, security, testing, deployment, and development order, all in that single block.
+
+
+```text
+APP BUILD PLAN
+==============
+
+GOAL
+----
+We are building a mobile game score tracker with:
+1. Expo React Native app
+2. Node.js backend server
+3. Database for users, rooms, games, teams, and media
+4. Authentication system
+5. Image upload system handled by the server
+
+The app will let users:
+- create accounts
+- join rooms
+- create games
+- create teams inside games
+- track scores
+- manage room members and organizers
+- view room games and solo games
+
+--------------------------------------------------
+1. HIGH LEVEL ARCHITECTURE
+--------------------------------------------------
+
+We will split the project into 2 main parts:
+
+1. Mobile App
+- Built with Expo + React Native + TypeScript
+- Handles UI, navigation, forms, image picking, and API calls
+
+2. Backend Server
+- Built with Node.js + Express + TypeScript
+- Handles authentication, authorization, business logic, database access, image upload, and validation
+
+3. Database
+- Stores all app data:
+  - users
+  - rooms
+  - games
+  - teams
+  - memberships
+  - media/image metadata
+
+4. File Storage
+- Stores actual image files on the server
+- Database stores only references to files
+- During development, files can be stored locally
+- In production, files should move to object storage/CDN
+
+--------------------------------------------------
+2. FINAL DATA MODELS WE ARE BUILDING AROUND
+--------------------------------------------------
+
+Main entities:
+- User
+- Room
+- Game
+- Team
+- MediaAsset
+
+Relationships:
+- A user can belong to many rooms
+- A room can have many users
+- A room can have many games
+- A game can have many teams
+- A team has exactly 2 players
+- Images are stored separately and linked by media IDs
+
+Important design choice:
+- Image files are not stored as base64 in the database
+- The server stores the file, then returns a media record ID and URL
+
+--------------------------------------------------
+3. RECOMMENDED STACK
+--------------------------------------------------
+
+Mobile:
+- Expo
+- React Native
+- TypeScript
+- Expo Router or React Navigation
+- React Query for API data caching
+- React Hook Form for forms
+- Zod for validation
+- Expo Image Picker for image upload
+- SecureStore for auth token storage
+
+Backend:
+- Node.js
+- Express
+- TypeScript
+- PostgreSQL
+- Prisma or Drizzle ORM
+- JWT for auth
+- bcrypt for password hashing
+- multer for file upload
+- zod for request validation
+
+Optional helper libraries:
+- uuid for IDs if needed
+- dayjs for time formatting
+- helmet for security headers
+- cors for API access rules
+- morgan or pino for logging
+
+--------------------------------------------------
+4. PROJECT FOLDER STRUCTURE
+--------------------------------------------------
+
+Recommended project structure:
+
+root/
+- mobile/
+- server/
+- shared/ (optional shared types)
+- docs/
+
+mobile/
+- app/ or src/
+- components/
+- screens/
+- features/
+- services/
+- hooks/
+- store/
+- utils/
+- types/
+- assets/
+
+server/
+- src/
+  - modules/
+    - auth/
+    - users/
+    - rooms/
+    - games/
+    - media/
+  - middleware/
+  - utils/
+  - config/
+  - db/
+- uploads/   (development only)
+
+--------------------------------------------------
+5. BUILD ORDER
+--------------------------------------------------
+
+We should build the app in this order:
+
+STEP 1: finalize architecture and schema
+STEP 2: create backend project
+STEP 3: create database schema
+STEP 4: build authentication
+STEP 5: build media upload flow
+STEP 6: build user APIs
+STEP 7: build room APIs
+STEP 8: build game/team APIs
+STEP 9: create Expo app structure
+STEP 10: build auth screens and auth state
+STEP 11: build room screens
+STEP 12: build game creation flow
+STEP 13: build score tracking flow
+STEP 14: build history/profile views
+STEP 15: polish validation, permissions, edge cases
+STEP 16: prepare deployment
+
+--------------------------------------------------
+6. DATABASE DESIGN PLAN
+--------------------------------------------------
+
+We will likely need these tables:
+
+1. users
+Holds:
+- user_id
+- username
+- user_alias
+- password_hash
+- user_picture_media_id
+- created_at
+- updated_at
+
+2. rooms
+Holds:
+- room_id
+- room_alias
+- room_picture_media_id
+- room_status
+- created_at
+- updated_at
+
+3. room_members
+Holds:
+- room_id
+- user_id
+- joined_at
+
+4. room_organizers
+Holds:
+- room_id
+- user_id
+- assigned_at
+
+5. games
+Holds:
+- game_id
+- room_id nullable if solo game is allowed
+- created_by
+- game_datetime
+- status
+- created_at
+- updated_at
+
+6. teams
+Holds:
+- team_id
+- game_id
+- team_alias
+- team_picture_media_id
+- team_order or index
+
+7. team_players
+Holds:
+- team_id
+- user_id
+- player_index
+This makes sure each team has 2 users.
+
+8. game_scores
+Possible options:
+- store scores in a table, one score row per team
+or
+- store scores in game response derived from teams
+Recommended:
+- a separate team score field/table if you want cleaner normalization
+
+Since your current model uses:
+- Game.scores: number[]
+We can either keep it in API shape only, or store per-team scores in DB.
+Recommended backend storage:
+- team_scores table or score column linked to team/game
+That is cleaner than storing arrays in relational DB.
+
+9. media_assets
+Holds:
+- media_id
+- storage_key
+- url
+- mime_type
+- file_size
+- uploaded_by
+- created_at
+
+Important recommendation:
+- soloGameList, roomList, roomGames should usually be derived from relations instead of manually maintained arrays in DB
+- they can still be returned by the API as arrays for frontend convenience
+
+--------------------------------------------------
+7. AUTHENTICATION PLAN
+--------------------------------------------------
+
+Authentication is one of the most important parts. We will implement it carefully.
+
+A. SIGN UP FLOW
+1. User opens sign up screen
+2. User enters:
+- username
+- userAlias
+- password
+- optional profile picture
+3. Mobile app validates fields locally
+4. App sends request to backend:
+- username
+- userAlias
+- password
+- optional image upload first or later
+5. Backend validates input
+6. Backend checks if username already exists
+7. Backend hashes password using bcrypt
+8. Backend creates user record
+9. Backend returns:
+- user data
+- JWT token
+
+B. LOGIN FLOW
+1. User opens login screen
+2. User enters:
+- username
+- password
+3. App sends request to backend
+4. Backend finds user by username
+5. Backend compares password with password_hash using bcrypt
+6. If valid, backend returns JWT token + user profile
+7. App stores token in secure storage
+8. App uses token for future requests
+
+C. AUTH TOKEN HANDLING
+Recommended:
+- Use JWT access tokens
+- Store token in Expo SecureStore
+- Send token in Authorization header:
+  Authorization: Bearer <token>
+
+D. AUTH MIDDLEWARE ON SERVER
+For protected routes:
+1. Read Authorization header
+2. Extract JWT
+3. Verify token
+4. Load current user info
+5. Attach user to request
+6. Continue to route handler
+
+E. LOGOUT FLOW
+1. Remove token from SecureStore
+2. Clear cached user data in app
+3. Redirect user to login screen
+
+F. PASSWORD SECURITY
+Rules:
+- never store raw password
+- always hash with bcrypt
+- enforce minimum password rules
+- do not send password back in any response
+
+G. FUTURE AUTH OPTIONS
+Possible later:
+- refresh tokens
+- password reset by email
+- social login
+For version 1, basic JWT auth is enough.
+
+--------------------------------------------------
+8. AUTHORIZATION PLAN
+--------------------------------------------------
+
+Authentication answers:
+- who is this user?
+
+Authorization answers:
+- what is this user allowed to do?
+
+We need room-based permissions.
+
+Rules:
+1. Any logged-in user can:
+- view their own profile
+- view rooms they belong to
+- view games they are allowed to access
+
+2. Room organizers can:
+- edit room data
+- add/remove room members
+- create room games
+- edit room games
+- assign organizers if you allow that
+
+3. Game creator:
+- automatically recorded as createdBy
+
+4. Room organizers:
+- since organizers moved to Room, room organizers control room game edits
+
+Authorization checks needed on server:
+- is user logged in?
+- is user member of this room?
+- is user organizer of this room?
+- can this user create or edit room games?
+
+Example permission rules:
+- Create room: any logged-in user
+- Edit room: room organizer only
+- Add room members: room organizer only
+- Create game inside room: room organizer only
+- Edit game inside room: room organizer only
+- View room game: room member at least
+- Create solo game: maybe any logged-in user, depending on your rules
+
+--------------------------------------------------
+9. IMAGE HANDLING PLAN
+--------------------------------------------------
+
+Recommended way:
+- user picks image in mobile app
+- app uploads image file using multipart/form-data
+- server stores actual file
+- server creates media_assets record
+- server returns mediaId and url
+- model stores mediaId or direct file reference
+
+Why this is best:
+- smaller DB
+- faster APIs
+- easier caching
+- easier file management
+- more production-ready than base64
+
+A. IMAGE TYPES WE NEED
+- user profile image
+- room image
+- team image
+
+B. IMAGE FLOW
+1. User picks image with Expo Image Picker
+2. App receives local file URI
+3. App sends multipart request to backend
+4. Server validates type and size
+5. Server stores file on disk/object storage
+6. Server creates media asset row
+7. Server returns:
+- mediaId
+- url
+8. Frontend stores mediaId in the related model
+
+C. VALIDATIONS
+- allow only image/png, image/jpeg, image/webp
+- set max file size
+- maybe resize/compress on client before upload
+
+D. DEVELOPMENT VS PRODUCTION
+Development:
+- save files in `/uploads`
+Production:
+- use object storage like S3 or Cloudinary
+
+--------------------------------------------------
+10. BACKEND MODULES TO BUILD
+--------------------------------------------------
+
+We should split the backend into modules.
+
+1. auth module
+Responsibilities:
+- sign up
+- login
+- current user
+- token verification
+
+2. users module
+Responsibilities:
+- get current user
+- update alias
+- update user picture
+- get public user profile
+- list users for player selection
+
+3. media module
+Responsibilities:
+- upload image
+- validate files
+- save files
+- create media asset records
+- return URLs
+
+4. rooms module
+Responsibilities:
+- create room
+- update room
+- list rooms
+- get room details
+- add/remove members
+- assign/remove organizers
+
+5. games module
+Responsibilities:
+- create game
+- edit game
+- assign teams
+- add team aliases/pictures
+- save/update scores
+- list history
+- get room games
+- get solo games
+
+--------------------------------------------------
+11. API ENDPOINT PLAN
+--------------------------------------------------
+
+AUTH
+- POST /api/auth/signup
+- POST /api/auth/login
+- GET /api/auth/me
+
+MEDIA
+- POST /api/media/upload
+
+USERS
+- GET /api/users
+- GET /api/users/:userId
+- PATCH /api/users/me
+- PATCH /api/users/me/picture
+
+ROOMS
+- POST /api/rooms
+- GET /api/rooms
+- GET /api/rooms/:roomId
+- PATCH /api/rooms/:roomId
+- POST /api/rooms/:roomId/members
+- DELETE /api/rooms/:roomId/members/:userId
+- POST /api/rooms/:roomId/organizers
+- DELETE /api/rooms/:roomId/organizers/:userId
+
+GAMES
+- POST /api/games
+- GET /api/games/:gameId
+- PATCH /api/games/:gameId
+- PATCH /api/games/:gameId/scores
+- GET /api/rooms/:roomId/games
+- GET /api/users/me/solo-games
+- GET /api/history
+
+--------------------------------------------------
+12. EXPO APP FLOW
+--------------------------------------------------
+
+The Expo app should be built in flows.
+
+A. APP START FLOW
+1. App opens
+2. Check SecureStore for token
+3. If token exists:
+- call /auth/me
+- if valid, enter app
+- if invalid, clear token and go to login
+4. If no token:
+- go to login
+
+B. AUTH FLOW
+Screens:
+- Login
+- Sign Up
+
+C. MAIN APP FLOW
+After login:
+- Home
+- Rooms
+- Players
+- History
+- Profile
+
+D. ROOM FLOW
+1. User views room list
+2. User opens room details
+3. User sees:
+- room picture
+- room alias
+- room status
+- members
+- organizers
+- room games
+4. Organizer can:
+- edit room
+- add members
+- upload room picture
+- create game
+
+E. GAME CREATION FLOW
+1. Open create game
+2. Choose room or solo mode
+3. Select players
+4. Build teams of 2 players
+5. Add team alias
+6. Optionally upload team pictures
+7. Set game date/time
+8. Submit game to server
+
+F. GAME DETAILS FLOW
+1. View game
+2. View teams
+3. View players
+4. Enter or update scores
+5. Change game status
+6. Save
+
+G. PROFILE FLOW
+1. View current user
+2. Edit alias
+3. Upload profile image
+4. View room list and solo games
+
+--------------------------------------------------
+13. FRONTEND STATE MANAGEMENT PLAN
+--------------------------------------------------
+
+We should separate state into 2 kinds:
+
+1. Server state
+Use React Query for:
+- current user
+- rooms
+- room details
+- games
+- player list
+- history
+
+2. Local UI state
+Use local state/form state for:
+- login form
+- sign up form
+- game builder form
+- room create/edit form
+- image selection before upload
+
+Why React Query:
+- caching
+- loading states
+- retries
+- refetch after mutation
+- cleaner API management
+
+--------------------------------------------------
+14. FORM VALIDATION PLAN
+--------------------------------------------------
+
+We need validation on both client and server.
+
+CLIENT VALIDATION
+Use zod or similar for:
+- username required
+- alias required
+- password minimum length
+- room alias required
+- team alias required
+- exactly 2 player IDs in team
+
+SERVER VALIDATION
+Never trust client data.
+Validate:
+- required fields
+- correct types
+- correct enum values
+- permission checks
+- duplicate usernames
+- room organizer rules
+- player/team constraints
+
+Important team rules:
+- each team has exactly 2 players
+- same user should not appear twice in the same game unless allowed
+- room game players should belong to room unless you intentionally allow guests
+
+--------------------------------------------------
+15. GAME AND SCORE DESIGN DETAILS
+--------------------------------------------------
+
+Because your current model uses:
+- teams: Team[]
+- scores: number[]
+
+We must keep the score order aligned with team order.
+
+Recommended rule:
+- score index matches team index
+
+Example:
+teams[0] = Blue Wolves
+teams[1] = Red Foxes
+scores[0] = Blue Wolves score
+scores[1] = Red Foxes score
+
+Better long-term backend design:
+- store score per team relation
+- return `scores` array in API if you still want that frontend shape
+
+Game statuses:
+- planned
+- active
+- completed
+
+Rules:
+- planned: no score yet or partial
+- active: score can be changing
+- completed: final score locked unless organizer edits
+
+--------------------------------------------------
+16. ROOM LOGIC DESIGN
+--------------------------------------------------
+
+Room is a central entity now.
+
+Room should hold:
+- identity
+- members
+- organizers
+- room games
+
+Room features:
+- create room
+- edit room alias/picture/status
+- add/remove members
+- assign organizers
+- list all games inside room
+
+Recommended room rules:
+- creator of room becomes first organizer
+- organizers must also be room members
+- when removing a member, remove organizer role first if needed
+- archived room should not allow new games unless explicitly allowed
+
+--------------------------------------------------
+17. SOLO GAME LOGIC
+--------------------------------------------------
+
+You currently have `soloGameList` in user model.
+That implies a game may exist outside a room.
+
+Recommended logic:
+- A game can either belong to a room
+- or be a solo/direct game with no room
+
+Backend option:
+- add `roomId` nullable on game
+- if `roomId` is null, it is a solo game
+- user soloGameList is derived from games where roomId is null and user participates
+
+This is cleaner than manually pushing IDs into user arrays.
+
+--------------------------------------------------
+18. SECURITY CHECKLIST
+--------------------------------------------------
+
+We should include these security basics:
+
+1. Hash passwords with bcrypt
+2. Protect private routes with JWT middleware
+3. Validate every request body
+4. Validate file upload size and mime type
+5. Never expose password hash
+6. Restrict room editing to organizers
+7. Restrict game editing to authorized users
+8. Use rate limiting on auth routes later if needed
+9. Sanitize user inputs if displayed in web admin later
+10. Use HTTPS in production
+
+--------------------------------------------------
+19. ERROR HANDLING PLAN
+--------------------------------------------------
+
+The backend should return clean structured errors.
+
+Example error shape:
+- message
+- code
+- details if needed
+
+Common errors:
+- invalid credentials
+- unauthorized
+- forbidden
+- room not found
+- game not found
+- invalid team data
+- image upload failed
+- username already taken
+
+Frontend should handle:
+- loading state
+- empty state
+- error state
+- retry actions
+
+--------------------------------------------------
+20. TESTING PLAN
+--------------------------------------------------
+
+Since you prefer to run the code yourself, our development flow should be:
+
+1. I build or define one part
+2. You run it
+3. You send me the result or errors
+4. I fix issues
+5. We move to the next part
+
+What to test first:
+1. sign up
+2. login
+3. token persistence
+4. create room
+5. add room member
+6. assign organizer
+7. upload room picture
+8. create game
+9. assign teams
+10. submit score
+11. list history
+
+Manual test checklist:
+- invalid login
+- duplicate username
+- missing token
+- wrong room permissions
+- invalid image type
+- team without exactly 2 players
+- archived room behavior
+
+--------------------------------------------------
+21. DEVELOPMENT PHASES IN DETAIL
+--------------------------------------------------
+
+PHASE 1: Setup
+- create `mobile` Expo app
+- create `server` Node project
+- configure TypeScript in both
+- configure linting/formatting
+- add environment config
+
+PHASE 2: Database and ORM
+- choose Prisma or Drizzle
+- define schema
+- create migrations
+- create seed data if helpful
+
+PHASE 3: Auth Backend
+- sign up endpoint
+- login endpoint
+- JWT generation
+- auth middleware
+- current user endpoint
+
+PHASE 4: Media Backend
+- file upload route
+- multer config
+- file validation
+- static file serving in development
+- media asset DB records
+
+PHASE 5: User Backend
+- user profile fetch
+- update alias
+- update profile picture
+- player listing
+
+PHASE 6: Room Backend
+- create room
+- list rooms
+- room detail
+- add/remove members
+- assign/remove organizers
+- room image update
+- room status update
+
+PHASE 7: Game Backend
+- create game
+- validate players and teams
+- save team aliases
+- optional team pictures
+- save/edit scores
+- room games listing
+- solo games listing
+- history listing
+
+PHASE 8: Mobile Auth UI
+- login screen
+- signup screen
+- auth context/provider
+- token storage
+- protected navigation
+
+PHASE 9: Mobile Room UI
+- room list
+- room detail
+- create room form
+- add members
+- assign organizers
+- upload room picture
+
+PHASE 10: Mobile Game UI
+- create game screen
+- team builder
+- team alias input
+- image upload for teams
+- date/time picker
+- score entry screen
+- game detail screen
+
+PHASE 11: Mobile User/Profile UI
+- profile screen
+- edit alias
+- upload profile picture
+- player list
+- player detail
+
+PHASE 12: Polish
+- loading indicators
+- error toasts
+- empty states
+- validation messages
+- permission warnings
+- cleanup and refactor
+
+--------------------------------------------------
+22. WHAT WE SHOULD BUILD FIRST
+--------------------------------------------------
+
+Best first implementation order:
+
+1. backend auth
+2. backend DB schema
+3. backend room basics
+4. Expo auth screens
+5. room screens
+6. game creation
+7. score flow
+8. image upload
+9. history/profile
+
+Reason:
+- auth is foundation
+- rooms define permissions
+- games depend on users and rooms
+- score flow depends on games existing
+- image upload can be integrated after core CRUD is stable
+
+--------------------------------------------------
+23. IMPORTANT DESIGN RECOMMENDATIONS
+--------------------------------------------------
+
+1. Do not store base64 images in DB
+2. Derive relation arrays when possible instead of manually syncing them everywhere
+3. Keep permissions centered around room organizers
+4. Keep API responses frontend-friendly even if DB is normalized
+5. Start simple, then extend
+6. Build backend first enough for auth + rooms before making full mobile UI
+7. Keep scores aligned to team order, or later normalize scores per team
+
+--------------------------------------------------
+24. FINAL PRACTICAL PLAN
+--------------------------------------------------
+
+Here is the exact build sequence I recommend for us:
+
+1. Lock the final models
+2. Create database schema
+3. Create auth APIs
+4. Create room APIs
+5. Create game/team APIs
+6. Create media upload API
+7. Create Expo auth flow
+8. Create room screens
+9. Create game creation screen
+10. Create score tracking screen
+11. Create profile/player/history screens
+12. Test each feature step by step with your manual runs
+
+--------------------------------------------------
+25. NEXT STEP
+--------------------------------------------------
+
+The best next step is:
+- define the final backend schema and API contract first
+
+That means next we should create:
+1. database tables/schema
+2. API request/response shapes
+3. route list
+4. permission rules per route
+
+After that, we start implementing the backend first, then connect the Expo app.
+```

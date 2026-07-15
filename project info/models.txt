@@ -1,0 +1,163 @@
+// ==================== MEDIA ASSET MODEL ====================
+// This is the recommended way to handle images.
+// The server stores the real file on disk or object storage.
+// The database stores this metadata record.
+
+type MediaAsset = {
+  mediaId: string;
+  // Comes from: backend/database when the upload is saved
+  // Holds: unique ID for the uploaded file
+
+  storageKey: string;
+  // Comes from: backend file storage system
+  // Holds: internal storage path/key
+  // Example: "users/usr_001/profile-172000000.jpg"
+  // or "/uploads/users/usr_001/profile.jpg"
+
+  url: string;
+  // Comes from: backend after saving the file
+  // Holds: image URL returned to the app
+  // Example: "https://api.example.com/uploads/users/usr_001/profile.jpg"
+
+  mimeType: string;
+  // Comes from: uploaded file metadata
+  // Holds: file type like "image/png" or "image/jpeg"
+
+  fileSize: number;
+  // Comes from: uploaded file metadata
+  // Holds: file size in bytes
+
+  uploadedBy: string;
+  // Comes from: current logged-in user
+  // Holds: user ID of the person who uploaded the image
+
+  createdAt: string;
+  // Comes from: backend/database automatically
+  // Holds: upload creation date in ISO datetime format
+};
+
+// ==================== USER MODEL ====================
+
+type User = {
+  userId: string;
+  // Comes from: backend/database when a new user is created
+  // Holds: unique ID for the user
+
+  userPictureMediaId: string | null;
+  // Comes from: image upload flow, after the server stores the file
+  // Holds: media ID of the user's profile picture from MediaAsset
+  // Null if the user has no profile picture
+
+  username: string;
+  // Comes from: sign up form
+  // Holds: main account name used for login and display
+
+  userAlias: string;
+  // Comes from: sign up form or profile edit
+  // Holds: nickname shown in the app
+
+  passwordHash: string;
+  // Comes from: user enters password, server hashes it before saving
+  // Holds: hashed password only, never the raw password
+
+  soloGameList: string[];
+  // Comes from: backend relation/query of solo games linked to this user
+  // Holds: array of game IDs for games directly related to this user
+
+  roomList: string[];
+  // Comes from: backend relation/query from room membership
+  // Holds: array of room IDs the user belongs to
+};
+
+// ==================== TEAM MODEL ====================
+
+type Team = {
+  teamId: string;
+  // Comes from: backend/database when a team is created inside a game
+  // Holds: unique ID for the team
+
+  teamAlias: string;
+  // Comes from: game creation form or team edit form
+  // Holds: custom display name of the team
+
+  teamPictureMediaId: string | null;
+  // Comes from: image upload flow, after the server stores the file
+  // Holds: media ID of the team's picture from MediaAsset
+  // Null if the team has no picture
+
+  playerIds: [string, string];
+  // Comes from: selected existing users during team creation
+  // Holds: exactly 2 user IDs, one for each player in the team
+};
+
+// ==================== GAME MODEL ====================
+
+type Game = {
+  gameId: string;
+  // Comes from: backend/database when a new game is created
+  // Holds: unique ID for the game
+
+  teams: Team[];
+  // Comes from: game creation flow
+  // Holds: all teams participating in the game
+
+  scores: number[];
+  // Comes from: score entry form during or after the match
+  // Holds: numeric scores for the teams in matching order
+  // Example: [21, 18]
+
+  gameDateTime: string;
+  // Comes from: date/time picker in the game creation form
+  // Holds: scheduled date and time of the game in ISO datetime format
+
+  createdBy: string;
+  // Comes from: current logged-in user from auth token/session
+  // Holds: user ID of the person who created the game
+
+  status: "planned" | "active" | "completed";
+  // Comes from: backend/app workflow
+  // Holds:
+  // - "planned" = game created but not started
+  // - "active" = game in progress
+  // - "completed" = game finished and saved
+};
+
+// ==================== ROOM MODEL ====================
+
+type Room = {
+  roomId: string;
+  // Comes from: backend/database when a room is created
+  // Holds: unique ID for the room
+
+  roomAlias: string;
+  // Comes from: room creation form
+  // Holds: display name of the room
+
+  roomPictureMediaId: string | null;
+  // Comes from: image upload flow, after the server stores the file
+  // Holds: media ID of the room picture from MediaAsset
+  // Null if the room has no picture
+
+  roomStatus: "active" | "inactive" | "archived";
+  // Comes from: room settings or backend state updates
+  // Holds:
+  // - "active" = room is currently in use
+  // - "inactive" = room exists but is not currently active
+  // - "archived" = room is closed or hidden from normal use
+
+  roomMembers: string[];
+  // Comes from: selected users added to the room or users joining the room
+  // Holds: array of user IDs that are members of the room
+
+  roomGames: string[];
+  // Comes from: backend relation/query of games linked to this room
+  // Holds: array of game IDs created under this room
+
+  organizers: string[];
+  // Comes from: selected user IDs in room settings
+  // Holds: array of user IDs allowed to manage/edit the room and its room games
+
+  createdAt: string;
+  // Comes from: backend/database automatically when the room is created
+  // Holds: room creation date/time in ISO datetime format
+};
